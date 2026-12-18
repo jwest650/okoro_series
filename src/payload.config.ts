@@ -8,6 +8,8 @@ import sharp from 'sharp'
 import { fileURLToPath } from 'url'
 
 import { Agents } from './collections/Agents'
+import { CommissionPayouts } from './collections/CommissionPayouts'
+import { DownloadLogs } from './collections/DownloadLogs'
 import { BookingRequests } from './collections/BookingRequests'
 import { Books } from './collections/Books'
 import { EbookFiles } from './collections/EbookFiles'
@@ -51,6 +53,12 @@ export default buildConfig({
           path: '/studio',
           meta: { title: 'Author Studio' },
         },
+        // Commissions: what each agent is owed, and recording payouts.
+        commissions: {
+          Component: '/components/admin/CommissionsView#CommissionsView',
+          path: '/commissions',
+          meta: { title: 'Commissions' },
+        },
       },
     },
     livePreview: {
@@ -65,10 +73,12 @@ export default buildConfig({
   },
   collections: [
     Orders,
+    DownloadLogs,
     Books,
     EbookFiles,
     SampleFiles,
     Agents,
+    CommissionPayouts,
     TalkPackages,
     BookingRequests,
     Posts,

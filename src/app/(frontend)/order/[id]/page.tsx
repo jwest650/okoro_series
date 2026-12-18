@@ -6,6 +6,7 @@ import { OrderWhatsAppCard } from '@/components/OrderWhatsAppCard'
 import { Notice } from '@/components/ui'
 import { formatMoney, type CurrencyCode } from '@/lib/currency'
 import { getPayloadClient, getSettings } from '@/lib/data'
+import { downloadLimitOf, downloadsUsed } from '@/lib/downloads'
 import { orderWhatsappText } from '@/lib/order-whatsapp'
 import { downloadUrl, orderUrl, testPaymentsEnabled, whatsappLink } from '@/lib/site'
 import { verifyOrderAccessToken } from '@/lib/tokens'
@@ -34,11 +35,13 @@ export default async function OrderPage({
 }) {
   const [{ id }, { t, paid }] = await Promise.all([params, searchParams])
   const orderId = Number(id)
-  if (!Number.isInteger(orderId) || !verifyOrderAccessToken(orderId, t)) notFound()
+  if (!Number.isInteger(orderId) || !t) notFound()
 
   const payload = await getPayloadClient()
   const order = await payload.findByID({ collection: 'orders', id: orderId, depth: 0, overrideAccess: true }).catch(() => null)
-  if (!order) notFound()
+  // The token carries the order's link version: links revoked by an admin stop working.
+  if (!order || !verifyOrderAccessToken(orderId, t, order.downloadVersion)) notFound()
+  const version = order.downloadVersion
 
   const settings = await getSettings()
   const currency = order.currency as CurrencyCode
@@ -64,6 +67,9 @@ export default async function OrderPage({
         ).docs.map((b) => b.id)
       : [],
   )
+  // Downloads left per e-book (null = no limit).
+  const limit = downloadLimitOf(settings)
+  const used = isPaid && ebooks.length ? await downloadsUsed(payload, order) : new Map<number, number>()
   const proforma = Boolean(order.proforma) && !isPaid
   const issued = new Date(order.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
   const c = order.customer
@@ -73,7 +79,7 @@ export default async function OrderPage({
   // Worth a WhatsApp message while something is still to arrange: payment, or delivery of printed books.
   const showWhatsapp = !['failed', 'cancelled', 'refunded'].includes(order.status) && (!isPaid || hasPrint)
   const whatsappHref = showWhatsapp
-    ? whatsappLink(settings.whatsapp, orderWhatsappText(order, { statusLabel, orderLink: orderUrl(order.id) }))
+    ? whatsappLink(settings.whatsapp, orderWhatsappText(order, { statusLabel, orderLink: orderUrl(order.id, version) }))
     : null
 
   return (
@@ -245,7 +251,8 @@ export default async function OrderPage({
           <div className="card mt-6 p-6">
             <h2 className="text-xl">Your ebooks</h2>
             <p className="mt-1 text-sm text-muted">
-              Personalised for {order.customer.name} ({order.customer.email}). Links on this page are always fresh and valid for {days} days.
+              Personalised for {order.customer.name}. You will be asked to confirm your email address before downloading.
+              {limit !== null && ` Each e-book can be downloaded ${limit} times.`}
             </p>
             <ul className="mt-4 space-y-2">
               {ebooks.map((item) => {
@@ -260,11 +267,22 @@ export default async function OrderPage({
                 }
                 return (
                   <li key={item.id ?? bookId} className="flex items-center justify-between gap-4 rounded-md bg-paper p-3">
-                    <span className="font-medium">{item.title}</span>
+                    <span>
+                      <span className="block font-medium">{item.title}</span>
+                      {limit !== null && (
+                        <span className="text-xs text-muted">
+                          {Math.max(0, limit - (used.get(bookId) ?? 0))} of {limit} downloads left
+                        </span>
+                      )}
+                    </span>
                     <span className="flex flex-wrap justify-end gap-2">
-                      <a href={downloadUrl(order.id, bookId, days)} className="btn-dark py-2">Download PDF</a>
+                      <a href={downloadUrl(order.id, bookId, days, 'pdf', version)} className="btn-dark py-2" rel="nofollow">
+                        Download PDF
+                      </a>
                       {withEpub.has(bookId) && (
-                        <a href={downloadUrl(order.id, bookId, days, 'epub')} className="btn-outline py-2">EPUB</a>
+                        <a href={downloadUrl(order.id, bookId, days, 'epub', version)} className="btn-outline py-2" rel="nofollow">
+                          EPUB
+                        </a>
                       )}
                     </span>
                   </li>

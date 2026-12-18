@@ -26,7 +26,8 @@ export const metadata: Metadata = {
   },
   description:
     'Book an experienced English examiner for pre-exam talks, order the Okoro Series English books and past questions in bulk, or buy the ebooks.',
-  openGraph: { siteName: 'Okoro Series', type: 'website' },
+  openGraph: { siteName: 'Okoro Series', type: 'website', locale: 'en_GB' },
+  twitter: { card: 'summary_large_image' },
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

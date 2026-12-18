@@ -2,6 +2,13 @@ import type { CollectionConfig } from 'payload'
 
 import { isAdmin } from '@/lib/access'
 import { CURRENCY_ORDER } from '@/lib/currency'
+import {
+  orderDownloads,
+  orderShareLinks,
+  resendDownloadLinks,
+  resetOrderDownloads,
+  revokeOrderLinks,
+} from '@/endpoints/order-delivery'
 import { sendOrderPaidEmails } from '@/lib/fulfilment'
 
 /**
@@ -17,7 +24,8 @@ export const Orders: CollectionConfig = {
     useAsTitle: 'orderNumber',
     group: 'Shop',
     defaultColumns: ['orderNumber', 'buyer', 'total', 'currency', 'status', 'agent', 'createdAt'],
-    description: 'To confirm a bank-transfer / invoice order, set Status to "Paid". Ebook links are emailed automatically.',
+    description:
+      'To confirm a WhatsApp, bank-transfer or invoice order, set Status to "Paid" and save. Ebook links are emailed automatically; use "Deliver e-books" in the sidebar to send them again.',
   },
   access: {
     read: isAdmin,
@@ -25,6 +33,7 @@ export const Orders: CollectionConfig = {
     update: isAdmin,
     delete: isAdmin,
   },
+  endpoints: [resendDownloadLinks, orderShareLinks, orderDownloads, revokeOrderLinks, resetOrderDownloads],
   hooks: {
     beforeChange: [
       ({ data, originalDoc }) => {
@@ -220,9 +229,46 @@ export const Orders: CollectionConfig = {
             },
           ],
         },
+        {
+          name: 'commissionPayout',
+          type: 'relationship',
+          relationTo: 'commission-payouts',
+          admin: { readOnly: true, description: 'Set when the commission is paid from the Commissions page.' },
+        },
       ],
     },
     { name: 'paidAt', type: 'date', admin: { position: 'sidebar', readOnly: true } },
+    {
+      name: 'deliveryTools',
+      type: 'ui',
+      admin: {
+        position: 'sidebar',
+        components: { Field: '/components/admin/OrderDeliveryTools#OrderDeliveryTools' },
+      },
+    },
+    // The next three are set only by the "Deliver e-books" tools. Field access stops the admin
+    // form (or the REST API) from overwriting them with stale values when the order is saved.
+    {
+      name: 'linksLastSentAt',
+      type: 'date',
+      label: 'Download links last emailed',
+      access: { update: () => false },
+      admin: { position: 'sidebar', readOnly: true, date: { pickerAppearance: 'dayAndTime' } },
+    },
+    {
+      name: 'downloadVersion',
+      type: 'number',
+      defaultValue: 0,
+      access: { update: () => false },
+      admin: { hidden: true },
+    },
+    {
+      name: 'downloadsResetAt',
+      type: 'date',
+      label: 'Download count last reset',
+      access: { update: () => false },
+      admin: { position: 'sidebar', readOnly: true, date: { pickerAppearance: 'dayAndTime' } },
+    },
     { name: 'adminNotes', type: 'textarea', admin: { position: 'sidebar' } },
   ],
 }

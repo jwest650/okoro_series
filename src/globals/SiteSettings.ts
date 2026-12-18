@@ -212,6 +212,16 @@ export const SiteSettings: GlobalConfig = {
               admin: { description: 'How many days ebook download links stay valid.' },
             },
             {
+              name: 'downloadLimit',
+              type: 'number',
+              defaultValue: 5,
+              min: 0,
+              admin: {
+                description:
+                  'Downloads allowed per e-book on each order (PDF and EPUB together). 0 = no limit. Admins can reset an order\'s count.',
+              },
+            },
+            {
               name: 'ebookTags',
               type: 'array',
               label: 'Ebook card tags',

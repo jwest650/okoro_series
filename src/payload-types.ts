@@ -69,10 +69,12 @@ export interface Config {
   blocks: {};
   collections: {
     orders: Order;
+    'download-logs': DownloadLog;
     books: Book;
     'ebook-files': EbookFile;
     'sample-files': SampleFile;
     agents: Agent;
+    'commission-payouts': CommissionPayout;
     'talk-packages': TalkPackage;
     'booking-requests': BookingRequest;
     posts: Post;
@@ -86,10 +88,12 @@ export interface Config {
   collectionsJoins: {};
   collectionsSelect: {
     orders: OrdersSelect<false> | OrdersSelect<true>;
+    'download-logs': DownloadLogsSelect<false> | DownloadLogsSelect<true>;
     books: BooksSelect<false> | BooksSelect<true>;
     'ebook-files': EbookFilesSelect<false> | EbookFilesSelect<true>;
     'sample-files': SampleFilesSelect<false> | SampleFilesSelect<true>;
     agents: AgentsSelect<false> | AgentsSelect<true>;
+    'commission-payouts': CommissionPayoutsSelect<false> | CommissionPayoutsSelect<true>;
     'talk-packages': TalkPackagesSelect<false> | TalkPackagesSelect<true>;
     'booking-requests': BookingRequestsSelect<false> | BookingRequestsSelect<true>;
     posts: PostsSelect<false> | PostsSelect<true>;
@@ -157,7 +161,7 @@ export interface UserAuthOperations {
   };
 }
 /**
- * To confirm a bank-transfer / invoice order, set Status to "Paid". Ebook links are emailed automatically.
+ * To confirm a WhatsApp, bank-transfer or invoice order, set Status to "Paid" and save. Ebook links are emailed automatically; use "Deliver e-books" in the sidebar to send them again.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "orders".
@@ -208,7 +212,14 @@ export interface Order {
   commissionRate?: number | null;
   commissionAmount?: number | null;
   commissionStatus?: ('none' | 'owed' | 'paid' | 'void') | null;
+  /**
+   * Set when the commission is paid from the Commissions page.
+   */
+  commissionPayout?: (number | null) | CommissionPayout;
   paidAt?: string | null;
+  linksLastSentAt?: string | null;
+  downloadVersion?: number | null;
+  downloadsResetAt?: string | null;
   adminNotes?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -295,6 +306,9 @@ export interface Book {
   edition?: string | null;
   printAvailable?: boolean | null;
   printPriceNGN?: number | null;
+  /**
+   * Set ₦, $ or both. Other currencies (GH₵, D, Le) are worked out from these with the Site settings rates.
+   */
   printPriceUSD?: number | null;
   bulkPreset?: number | null;
   bulkTiers?:
@@ -306,6 +320,9 @@ export interface Book {
     | null;
   ebookAvailable?: boolean | null;
   ebookPriceNGN?: number | null;
+  /**
+   * Set ₦, $ or both. Other currencies (GH₵, D, Le) are worked out from these with the Site settings rates.
+   */
   ebookPriceUSD?: number | null;
   /**
    * The PDF buyers receive (stamped with their name and email).
@@ -471,6 +488,61 @@ export interface Agent {
   collection: 'agents';
 }
 /**
+ * A record of each commission payment to an agent. Use the Commissions page to pay everything an agent is owed in one step.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "commission-payouts".
+ */
+export interface CommissionPayout {
+  id: number;
+  label?: string | null;
+  agent: number | Agent;
+  paidOn?: string | null;
+  /**
+   * Orders this payment covers. Only orders whose commission is owed to the chosen agent can be picked.
+   */
+  orders: (number | Order)[];
+  /**
+   * Worked out from the orders when saved.
+   */
+  amount?: number | null;
+  currency?: ('USD' | 'GMD' | 'GHS' | 'NGN' | 'SLE') | null;
+  method?: ('bank' | 'momo' | 'cash' | 'other') | null;
+  /**
+   * Transfer or receipt reference.
+   */
+  reference?: string | null;
+  notes?: string | null;
+  notifyAgent?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Every e-book download attempt. Several countries or many attempts on one order can mean its link was shared: revoke its links from the order.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "download-logs".
+ */
+export interface DownloadLog {
+  id: number;
+  summary?: string | null;
+  order: number | Order;
+  book?: (number | null) | Book;
+  outcome: 'downloaded' | 'wrong-email' | 'limit' | 'locked';
+  format?: ('pdf' | 'epub') | null;
+  /**
+   * From the hosting provider, when it supplies one.
+   */
+  country?: string | null;
+  /**
+   * Shortened for privacy (last part hidden).
+   */
+  ip?: string | null;
+  userAgent?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "talk-packages".
  */
@@ -631,6 +703,10 @@ export interface PayloadLockedDocument {
         value: number | Order;
       } | null)
     | ({
+        relationTo: 'download-logs';
+        value: number | DownloadLog;
+      } | null)
+    | ({
         relationTo: 'books';
         value: number | Book;
       } | null)
@@ -645,6 +721,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'agents';
         value: number | Agent;
+      } | null)
+    | ({
+        relationTo: 'commission-payouts';
+        value: number | CommissionPayout;
       } | null)
     | ({
         relationTo: 'talk-packages';
@@ -762,8 +842,28 @@ export interface OrdersSelect<T extends boolean = true> {
   commissionRate?: T;
   commissionAmount?: T;
   commissionStatus?: T;
+  commissionPayout?: T;
   paidAt?: T;
+  linksLastSentAt?: T;
+  downloadVersion?: T;
+  downloadsResetAt?: T;
   adminNotes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "download-logs_select".
+ */
+export interface DownloadLogsSelect<T extends boolean = true> {
+  summary?: T;
+  order?: T;
+  book?: T;
+  outcome?: T;
+  format?: T;
+  country?: T;
+  ip?: T;
+  userAgent?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -896,6 +996,24 @@ export interface AgentsSelect<T extends boolean = true> {
         createdAt?: T;
         expiresAt?: T;
       };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "commission-payouts_select".
+ */
+export interface CommissionPayoutsSelect<T extends boolean = true> {
+  label?: T;
+  agent?: T;
+  paidOn?: T;
+  orders?: T;
+  amount?: T;
+  currency?: T;
+  method?: T;
+  reference?: T;
+  notes?: T;
+  notifyAgent?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1194,6 +1312,10 @@ export interface SiteSetting {
    */
   ebookLinkDays?: number | null;
   /**
+   * Downloads allowed per e-book on each order (PDF and EPUB together). 0 = no limit. Admins can reset an order's count.
+   */
+  downloadLimit?: number | null;
+  /**
    * Shown on every ebook card after the format tag ("Instant PDF" / "Instant PDF + EPUB"). Only list what every ebook really includes.
    */
   ebookTags?:
@@ -1288,6 +1410,7 @@ export interface SiteSettingsSelect<T extends boolean = true> {
   deliveryNote?: T;
   bankDetails?: T;
   ebookLinkDays?: T;
+  downloadLimit?: T;
   ebookTags?:
     | T
     | {

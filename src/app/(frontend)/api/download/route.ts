@@ -1,86 +1,128 @@
-import { getPayloadClient } from '@/lib/data'
+import { getPayloadClient, getSettings } from '@/lib/data'
+import {
+  CONFIRM_COOKIE_DAYS,
+  confirmCookieName,
+  downloadLimitOf,
+  downloadsLocked,
+  downloadsUsed,
+  logDownload,
+  sameEmail,
+} from '@/lib/downloads'
 import { readEbookFile, stampEbook } from '@/lib/ebooks'
+import { siteUrl } from '@/lib/site'
 import { slugify } from '@/lib/slug'
-import { verifyDownload } from '@/lib/tokens'
+import { downloadConfirmToken, verifyDownload, verifyDownloadConfirmToken } from '@/lib/tokens'
 
 export const dynamic = 'force-dynamic'
 
-function fail(message: string, status: number) {
-  return new Response(
-    `<!doctype html><meta name="viewport" content="width=device-width"><body style="font-family:system-ui;padding:40px;max-width:520px;margin:auto">
-     <h1 style="font-size:20px">Download unavailable</h1><p>${message}</p>
-     <p>Open your order page (link in your confirmation email) to get a fresh download link.</p></body>`,
-    { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
-  )
-}
-
+/**
+ * E-book downloads. A download link (in the email, or on the order page) opens
+ * the confirmation page at /download; only its form POSTs here. So opening a
+ * link never downloads anything, and email link scanners cannot use up downloads.
+ *
+ * GET: older links pointed straight here. Send them to the confirmation page.
+ */
 export async function GET(req: Request) {
   const url = new URL(req.url)
-  const orderId = Number(url.searchParams.get('o'))
-  const bookId = Number(url.searchParams.get('b'))
-  const exp = Number(url.searchParams.get('exp'))
-  const sig = url.searchParams.get('sig')
-  const format = url.searchParams.get('f') === 'epub' ? 'epub' : 'pdf'
+  return Response.redirect(siteUrl(`/download${url.search}`), 303)
+}
 
-  if (!Number.isInteger(orderId) || !Number.isInteger(bookId)) return fail('This link is not valid.', 400)
-  if (!verifyDownload(orderId, bookId, exp, sig, format)) return fail('This download link has expired or is not valid.', 403)
+function backTo(query: URLSearchParams, error: string) {
+  const q = new URLSearchParams(query)
+  q.set('e', error)
+  return Response.redirect(siteUrl(`/download?${q.toString()}`), 303)
+}
+
+function readCookie(req: Request, name: string): string | null {
+  const raw = req.headers.get('cookie') ?? ''
+  for (const part of raw.split(';')) {
+    const [k, ...v] = part.trim().split('=')
+    if (k === name) return decodeURIComponent(v.join('='))
+  }
+  return null
+}
+
+export async function POST(req: Request) {
+  const form = await req.formData()
+  const field = (k: string) => (typeof form.get(k) === 'string' ? (form.get(k) as string) : '')
+  // The link's own parameters, sent back so errors return to the same page.
+  const query = new URLSearchParams()
+  for (const k of ['o', 'b', 'exp', 'sig', 'f']) if (field(k)) query.set(k, field(k))
+
+  const orderId = Number(field('o'))
+  const bookId = Number(field('b'))
+  const exp = Number(field('exp'))
+  const format = field('f') === 'epub' ? 'epub' : 'pdf'
+  if (!Number.isInteger(orderId) || !Number.isInteger(bookId)) return backTo(query, 'invalid')
 
   const payload = await getPayloadClient()
-  const order = await payload
-    .findByID({ collection: 'orders', id: orderId, depth: 0, overrideAccess: true })
-    .catch(() => null)
-  if (!order || !['paid', 'fulfilled'].includes(order.status)) return fail('This order has not been paid.', 403)
+  const order = await payload.findByID({ collection: 'orders', id: orderId, depth: 0, overrideAccess: true }).catch(() => null)
+  if (!order || !verifyDownload(orderId, bookId, exp, field('sig'), format, order.downloadVersion)) return backTo(query, 'invalid')
+  if (!['paid', 'fulfilled'].includes(order.status)) return backTo(query, 'unpaid')
 
   const item = order.items.find(
     (i) => i.format === 'ebook' && (i.book && typeof i.book === 'object' ? i.book.id : i.book) === bookId,
   )
-  if (!item) return fail('This ebook is not part of the order.', 403)
+  if (!item) return backTo(query, 'invalid')
+  const log = (outcome: 'downloaded' | 'wrong-email' | 'limit' | 'locked') =>
+    logDownload(payload, { order, bookId, bookTitle: item.title, format, outcome, headers: req.headers })
 
-  const book = await payload
-    .findByID({ collection: 'books', id: bookId, depth: 1, overrideAccess: true })
-    .catch(() => null)
+  // 1. Too many wrong email addresses recently: pause downloads for this order.
+  if (await downloadsLocked(payload, orderId)) {
+    await log('locked')
+    return backTo(query, 'locked')
+  }
+
+  // 2. The buyer confirms the order's email once per browser (remembered in a cookie).
+  const cookieName = confirmCookieName(orderId)
+  const trusted = verifyDownloadConfirmToken(orderId, readCookie(req, cookieName), order.downloadVersion)
+  if (!trusted && !sameEmail(field('email'), order.customer.email)) {
+    await log('wrong-email')
+    return backTo(query, 'email')
+  }
+
+  // 3. Download limit per e-book (PDF and EPUB together).
+  const limit = downloadLimitOf(await getSettings())
+  if (limit !== null) {
+    const used = (await downloadsUsed(payload, order)).get(bookId) ?? 0
+    if (used >= limit) {
+      await log('limit')
+      return backTo(query, 'limit')
+    }
+  }
+
+  const book = await payload.findByID({ collection: 'books', id: bookId, depth: 1, overrideAccess: true }).catch(() => null)
   const source = format === 'epub' ? book?.epubFile : book?.ebookFile
   const file = source && typeof source === 'object' ? source : null
   if (!file?.filename) {
     payload.logger.error(`Ebook ${format} file missing for book ${bookId} (order ${order.orderNumber})`)
-    return fail('The file is being prepared. We have been notified — please try again later.', 503)
+    return backTo(query, 'missing')
   }
 
-  if (format === 'epub') {
-    // EPUBs are delivered as uploaded (only PDFs are stamped with the buyer's details).
-    try {
-      const data = await readEbookFile(file.filename)
-      return new Response(Buffer.from(data), {
-        headers: {
-          'Content-Type': 'application/epub+zip',
-          'Content-Disposition': `attachment; filename="${slugify(book!.title) || 'ebook'}.epub"`,
-          'Cache-Control': 'private, no-store',
-          'X-Robots-Tag': 'noindex',
-        },
-      })
-    } catch (err) {
-      payload.logger.error({ err, msg: `EPUB read failed for order ${order.orderNumber}` })
-      return fail('Something went wrong preparing your file. Please try again shortly.', 500)
-    }
-  }
-
+  let body: Uint8Array
   try {
     const original = await readEbookFile(file.filename)
-    const stamped = await stampEbook(original, {
-      name: order.customer.name,
-      email: order.customer.email,
-      orderNumber: order.orderNumber,
-    })
-    return new Response(Buffer.from(stamped), {
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${slugify(book!.title) || 'ebook'}.pdf"`,
-        'Cache-Control': 'private, no-store',
-        'X-Robots-Tag': 'noindex',
-      },
-    })
+    // PDFs are stamped with the buyer's details; EPUBs are delivered as uploaded.
+    body =
+      format === 'pdf'
+        ? await stampEbook(original, { name: order.customer.name, email: order.customer.email, orderNumber: order.orderNumber })
+        : original
   } catch (err) {
-    payload.logger.error({ err, msg: `Ebook stamping failed for order ${order.orderNumber}` })
-    return fail('Something went wrong preparing your file. Please try again shortly.', 500)
+    payload.logger.error({ err, msg: `E-book ${format} preparation failed for order ${order.orderNumber}` })
+    return backTo(query, 'failed')
   }
+
+  await log('downloaded')
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
+  return new Response(Buffer.from(body), {
+    headers: {
+      'Content-Type': format === 'pdf' ? 'application/pdf' : 'application/epub+zip',
+      'Content-Disposition': `attachment; filename="${slugify(book!.title) || 'ebook'}.${format}"`,
+      'Cache-Control': 'private, no-store',
+      'X-Robots-Tag': 'noindex',
+      'Set-Cookie': `${cookieName}=${downloadConfirmToken(orderId, order.downloadVersion)}; Path=/; Max-Age=${
+        CONFIRM_COOKIE_DAYS * 24 * 60 * 60
+      }; HttpOnly; SameSite=Lax${secure}`,
+    },
+  })
 }

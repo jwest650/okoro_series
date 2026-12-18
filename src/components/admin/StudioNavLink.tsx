@@ -5,12 +5,24 @@ import { usePathname } from 'next/navigation'
 
 import './studio.scss'
 
-/** Sidebar link to the Author Studio page, above the collection groups. */
+const LINKS = [
+  { href: '/admin/studio', icon: '✎', label: 'Author Studio' },
+  { href: '/admin/commissions', icon: '₵', label: 'Commissions' },
+]
+
+/** Sidebar links to the custom admin pages, above the collection groups. */
 export function StudioNavLink() {
-  const active = usePathname()?.startsWith('/admin/studio')
+  const path = usePathname()
   return (
-    <Link href="/admin/studio" className={`studio-nav-link${active ? ' studio-nav-link--active' : ''}`} prefetch={false}>
-      <span aria-hidden>✎</span> Author Studio
-    </Link>
+    <>
+      {LINKS.map((l) => {
+        const active = path?.startsWith(l.href)
+        return (
+          <Link key={l.href} href={l.href} className={`studio-nav-link${active ? ' studio-nav-link--active' : ''}`} prefetch={false}>
+            <span aria-hidden>{l.icon}</span> {l.label}
+          </Link>
+        )
+      })}
+    </>
   )
 }

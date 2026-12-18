@@ -92,12 +92,12 @@ export async function placeOrder(input: {
 
   if (paymentMethod === 'invoice' || paymentMethod === 'whatsapp') {
     await sendInvoiceEmails(payload, order, q, customer)
-    return { ok: true, redirectTo: orderUrl(order.id).replace(siteUrl(), '') }
+    return { ok: true, redirectTo: orderUrl(order.id, order.downloadVersion).replace(siteUrl(), '') }
   }
 
   if (!providerReady) {
     // Local development without payment keys: go to the order page, which offers a "simulate payment" button.
-    return { ok: true, redirectTo: orderUrl(order.id).replace(siteUrl(), '') }
+    return { ok: true, redirectTo: orderUrl(order.id, order.downloadVersion).replace(siteUrl(), '') }
   }
 
   try {
@@ -127,7 +127,7 @@ async function sendInvoiceEmails(payload: Payload, order: OrderDoc, q: Quote, cu
          <p>Thank you for your ${order.proforma ? 'bulk order' : 'order'} <strong>${escapeHtml(order.orderNumber)}</strong> totalling <strong>${formatMoney(order.total, q.currency)}</strong>${q.discountPercent ? ` (including a ${q.discountPercent}% bulk discount on ${q.printQuantity} printed copies)` : ''}.</p>
          ${order.proforma ? '<p>Open your order page to view or print the pro-forma invoice for your bursar or purchasing office.</p>' : ''}
          ${settings.bankDetails ? `<p><strong>Bank transfer details</strong><br>${escapeHtml(settings.bankDetails).replace(/\n/g, '<br>')}</p><p>Please use <strong>${escapeHtml(order.orderNumber)}</strong> as the payment reference.</p>` : '<p>We will confirm delivery and payment details with you shortly.</p>'}
-         <p>${button(orderUrl(order.id), order.proforma ? 'View pro-forma invoice' : 'View your order')}</p>`,
+         <p>${button(orderUrl(order.id, order.downloadVersion), order.proforma ? 'View pro-forma invoice' : 'View your order')}</p>`,
       ),
     }),
     notifyTeam(
@@ -156,7 +156,7 @@ async function sendInvoiceEmails(payload: Payload, order: OrderDoc, q: Quote, cu
 
 /** WhatsApp mode: the buyer is asked to send the order on WhatsApp; the team is told to expect it. */
 async function sendWhatsappOrderEmails(payload: Payload, order: OrderDoc, q: Quote, customer: CustomerInput, settings: SiteSetting) {
-  const wa = whatsappLink(settings.whatsapp, orderWhatsappText(order, { statusLabel: 'Awaiting confirmation', orderLink: orderUrl(order.id) }))
+  const wa = whatsappLink(settings.whatsapp, orderWhatsappText(order, { statusLabel: 'Awaiting confirmation', orderLink: orderUrl(order.id, order.downloadVersion) }))
   await sendAllLogged(payload, `order ${order.orderNumber}`, [
     payload.sendEmail({
       to: customer.email,
@@ -167,7 +167,7 @@ async function sendWhatsappOrderEmails(payload: Payload, order: OrderDoc, q: Quo
          <p>Thank you for your order <strong>${escapeHtml(order.orderNumber)}</strong> totalling <strong>${formatMoney(order.total, q.currency)}</strong>${q.discountPercent ? ` (including a ${q.discountPercent}% bulk discount on ${q.printQuantity} printed copies)` : ''}.</p>
          <p>No payment has been taken. ${wa ? 'If you have not done so yet, please send the order to us on WhatsApp' : 'We will contact you'} to confirm ${q.hasPrint ? 'delivery and ' : ''}payment.${q.hasEbook ? ' Your e-book download links are emailed as soon as payment is confirmed.' : ''}</p>
          ${wa ? `<p>${button(wa, 'Send order on WhatsApp')}</p>` : ''}
-         <p><a href="${orderUrl(order.id)}">View your order${order.proforma ? ' and pro-forma invoice' : ''}</a></p>`,
+         <p><a href="${orderUrl(order.id, order.downloadVersion)}">View your order${order.proforma ? ' and pro-forma invoice' : ''}</a></p>`,
       ),
     }),
     notifyTeam(
@@ -247,13 +247,14 @@ export async function submitBulkOrder(input: {
     return { ok: false, message: 'Something went wrong submitting your order. Please try again or contact us.' }
   }
   await sendInvoiceEmails(payload, order, q, customer)
-  return { ok: true, redirectTo: orderUrl(order.id).replace(siteUrl(), '') }
+  return { ok: true, redirectTo: orderUrl(order.id, order.downloadVersion).replace(siteUrl(), '') }
 }
 
 /** Development only: pretend the payment provider confirmed payment. */
 export async function simulatePayment(orderId: number, token: string): Promise<void> {
   if (!testPaymentsEnabled()) throw new Error('Test payments are disabled')
-  if (!verifyOrderAccessToken(orderId, token)) throw new Error('Invalid order token')
   const payload = await getPayloadClient()
+  const order = await payload.findByID({ collection: 'orders', id: orderId, depth: 0, overrideAccess: true }).catch(() => null)
+  if (!order || !verifyOrderAccessToken(orderId, token, order.downloadVersion)) throw new Error('Invalid order token')
   await markOrderPaid(payload, { where: { id: orderId }, provider: 'test', reference: `TEST-${Date.now()}` })
 }

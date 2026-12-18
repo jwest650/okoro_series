@@ -2,6 +2,7 @@ import type { Payload, PayloadRequest } from 'payload'
 
 import type { Agent } from '@/payload-types'
 
+import { formatMoney, type CurrencyCode } from './currency'
 import { button, emailLayout, escapeHtml } from './email'
 import { siteUrl } from './site'
 
@@ -62,4 +63,36 @@ export async function sendAgentPasswordReset(payload: Payload, email: string): P
        <p style="font-size:13px;color:#6b7280">This link expires in one hour. If you did not ask for this, you can ignore this email.</p>`,
     ),
   })
+}
+
+const PAYOUT_METHODS: Record<string, string> = { bank: 'Bank transfer', momo: 'Mobile money', cash: 'Cash', other: 'Other' }
+
+/** Tells an agent that a commission payment has been recorded. Never throws. */
+export async function sendPayoutNotice(payload: Payload, payoutId: string | number, req?: PayloadRequest): Promise<void> {
+  try {
+    const payout = await payload.findByID({ collection: 'commission-payouts', id: payoutId, depth: 1, req })
+    const agent = payout.agent
+    if (!agent || typeof agent !== 'object') return
+    const orders = (payout.orders ?? []).filter((o): o is Exclude<typeof o, number> => typeof o === 'object' && o !== null)
+    const currency = payout.currency as CurrencyCode
+    const rows = orders
+      .map((o) => `<li>${escapeHtml(o.orderNumber)} — ${formatMoney(o.commissionAmount ?? 0, currency)}</li>`)
+      .join('')
+    await payload.sendEmail({
+      to: agent.email,
+      subject: `Commission paid: ${formatMoney(payout.amount ?? 0, currency)} — Okoro Series`,
+      html: emailLayout(
+        'Your commission has been paid',
+        `<p>Dear ${escapeHtml(agent.name.split(' ')[0])},</p>
+         <p>We have paid you <strong>${formatMoney(payout.amount ?? 0, currency)}</strong> in commission${
+           payout.method ? ` by ${escapeHtml(PAYOUT_METHODS[payout.method] ?? payout.method)}` : ''
+         }${payout.reference ? ` (reference ${escapeHtml(payout.reference)})` : ''}, covering:</p>
+         <ul>${rows}</ul>
+         <p>Thank you for representing the Okoro Series.</p>
+         <p>${button(siteUrl('/agents/dashboard'), 'Open your dashboard')}</p>`,
+      ),
+    })
+  } catch (err) {
+    payload.logger.error({ err, msg: `Payout notice failed for payout ${payoutId}` })
+  }
 }

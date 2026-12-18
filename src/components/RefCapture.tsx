@@ -6,7 +6,7 @@ import { REF_COOKIE } from '@/lib/constants'
 
 /**
  * Remembers an agent's referral code for 60 days when a visitor arrives via
- * a link like https://site.com/?ref=ABC4K2X. The checkout reads the cookie.
+ * a link like https://site.com/books?ref=ABC4K2X. The checkout reads the cookie.
  */
 export function RefCapture() {
   useEffect(() => {

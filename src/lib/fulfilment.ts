@@ -22,7 +22,24 @@ export async function notifyTeam(payload: Payload, subject: string, html: string
   await payload.sendEmail({ to, subject, html })
 }
 
-export async function sendOrderPaidEmails(payload: Payload, order: Order): Promise<void> {
+/** Orders whose customer can download e-books / see a confirmed order. */
+export const PAID_STATUSES = ['paid', 'fulfilled'] as const
+
+export function isPaidOrder(order: Pick<Order, 'status'>): boolean {
+  return (PAID_STATUSES as readonly string[]).includes(order.status)
+}
+
+/** E-book lines that still have a book to download (a deleted book has nothing left). */
+export function downloadableItems(order: Order) {
+  return order.items.filter((i) => i.format === 'ebook' && relId(i.book) != null)
+}
+
+/**
+ * The buyer's "order confirmed" email, with fresh e-book download links.
+ * Sent when an order becomes paid, and again whenever an admin presses
+ * "Resend download links" on the order (`resend: true` changes the wording).
+ */
+export async function sendCustomerOrderEmail(payload: Payload, order: Order, { resend = false } = {}): Promise<void> {
   const settings = await payload.findGlobal({ slug: 'site-settings', depth: 0 })
   const days = settings.ebookLinkDays || 7
   const currency = order.currency as CurrencyCode
@@ -38,33 +55,45 @@ export async function sendOrderPaidEmails(payload: Payload, order: Order): Promi
     .join('')
 
   const ebookHtml = ebookItems.length
-    ? `<p><strong>Your ebooks</strong> (links valid for ${days} days — you can get fresh links any time from your order page):</p>
+    ? `<p><strong>Your ebooks</strong> (links valid for ${days} days; you will confirm your email address before downloading, and can get fresh links any time from your order page):</p>
        <p>${ebookItems
          .flatMap((i) => {
            const bookId = relId(i.book)
            // A line whose book was deleted has nothing left to download.
-           return bookId == null ? [] : [button(downloadUrl(order.id, bookId, days), `Download ${i.title}`)]
+           return bookId == null ? [] : [button(downloadUrl(order.id, bookId, days, 'pdf', order.downloadVersion), `Download ${i.title}`)]
          })
          .join('<br>')}</p>
        <p style="font-size:13px;color:#6b7280">Each PDF is personalised with your name and email. Please do not share it. Where an EPUB edition exists, its download is on your order page.</p>`
     : ''
 
-  const printHtml = printItems.length
+  const printHtml = printItems.length && !resend
     ? `<p><strong>Printed books:</strong> ${escapeHtml(settings.deliveryNote ?? 'We will contact you to arrange delivery.')}</p>`
     : ''
 
+  const firstName = order.customer.name.split(' ')[0]
   await payload.sendEmail({
     to: order.customer.email,
-    subject: `Order ${order.orderNumber} confirmed — Okoro Series`,
+    subject: resend
+      ? `Your download links — order ${order.orderNumber} — Okoro Series`
+      : `Order ${order.orderNumber} confirmed — Okoro Series`,
     html: emailLayout(
-      `Thank you, ${order.customer.name.split(' ')[0]}!`,
-      `<p>We have received your payment for order <strong>${escapeHtml(order.orderNumber)}</strong>.</p>
+      resend ? `Here are your links, ${firstName}` : `Thank you, ${firstName}!`,
+      `${
+        resend
+          ? `<p>As requested, here are fresh download links for order <strong>${escapeHtml(order.orderNumber)}</strong>.</p>`
+          : `<p>We have received your payment for order <strong>${escapeHtml(order.orderNumber)}</strong>.</p>`
+      }
        <ul>${itemsHtml}</ul>
        <p><strong>Total: ${formatMoney(order.total, currency)}</strong></p>
        ${ebookHtml}${printHtml}
-       <p>${button(orderUrl(order.id), 'View your order')}</p>`,
+       <p>${button(orderUrl(order.id, order.downloadVersion), 'View your order')}</p>`,
     ),
   })
+}
+
+export async function sendOrderPaidEmails(payload: Payload, order: Order): Promise<void> {
+  const currency = order.currency as CurrencyCode
+  await sendCustomerOrderEmail(payload, order)
 
   await notifyTeam(
     payload,

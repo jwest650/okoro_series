@@ -1,10 +1,10 @@
 'use server'
 
 import crypto from 'crypto'
-import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 
 import { sendAgentPasswordReset } from '@/lib/agent-emails'
+import { clearAgentSession, setAgentSession } from '@/lib/auth'
 import { AGENT_REACH, AGENT_ROLES } from '@/lib/agent-options'
 import { getPayloadClient } from '@/lib/data'
 import { button, detailsTable, emailLayout, escapeHtml, sendAllLogged } from '@/lib/email'
@@ -254,14 +254,7 @@ export async function loginAgent(_prev: FormState, fd: FormData): Promise<FormSt
   try {
     const result = await payload.login({ collection: 'agents', data: { email, password } })
     if (!result.token) return { ok: false, message: 'Login failed. Please try again.' }
-    const jar = await cookies()
-    jar.set(`${payload.config.cookiePrefix}-token`, result.token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      expires: result.exp ? new Date(result.exp * 1000) : undefined,
-    })
+    await setAgentSession(result.token, result.exp ? new Date(result.exp * 1000) : undefined)
   } catch (err) {
     const message = err instanceof Error && err.message ? err.message : 'Login failed.'
     return {
@@ -303,14 +296,7 @@ export async function setAgentPassword(_prev: FormState, fd: FormData): Promise<
       overrideAccess: true,
     })
     if (result.token) {
-      const jar = await cookies()
-      jar.set(`${payload.config.cookiePrefix}-token`, result.token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/',
-        maxAge: 60 * 60 * 24 * 7,
-      })
+      await setAgentSession(result.token)
     }
   } catch {
     return { ok: false, message: 'This link has expired or was already used. Request a new one from the agent login page.' }
@@ -319,8 +305,6 @@ export async function setAgentPassword(_prev: FormState, fd: FormData): Promise<
 }
 
 export async function logoutAgent(): Promise<void> {
-  const payload = await getPayloadClient()
-  const jar = await cookies()
-  jar.delete(`${payload.config.cookiePrefix}-token`)
+  await clearAgentSession()
   redirect('/agents/login')
 }

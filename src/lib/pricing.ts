@@ -25,9 +25,10 @@ function ownPrice(book: PriceFields, format: Format, currency: CurrencyCode): nu
 }
 
 /**
- * Unit price in a currency: the book's own price if set, otherwise the USD
- * price converted with the Site settings exchange rate (rounded up to a whole
- * unit so converted prices look tidy). Null if it can't be priced.
+ * Unit price in a currency: the book's own price if set, otherwise converted
+ * with the Site settings exchange rates (rounded up to a whole unit so
+ * converted prices look tidy). Converts from the $ price, or from the ₦ price
+ * when there is no $ price. Null if it can't be priced.
  */
 export function basePrice(
   book: PriceFields,
@@ -37,8 +38,14 @@ export function basePrice(
 ): number | null {
   const own = ownPrice(book, format, currency)
   if (own !== null) return own
-  const usd = ownPrice(book, format, 'USD')
-  const rate = rates?.[currency]
+  let usd = ownPrice(book, format, 'USD')
+  if (usd === null) {
+    // Only a naira price: turn it into dollars with the naira rate first.
+    const ngn = ownPrice(book, format, 'NGN')
+    const ngnRate = rates?.NGN
+    if (ngn !== null && ngnRate && ngnRate > 0) usd = ngn / ngnRate
+  }
+  const rate = currency === 'USD' ? 1 : rates?.[currency]
   if (usd === null || !rate || rate <= 0) return null
   return Math.ceil(usd * rate)
 }

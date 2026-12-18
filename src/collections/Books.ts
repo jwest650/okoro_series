@@ -108,7 +108,13 @@ export const Books: CollectionConfig = {
           type: 'row',
           fields: [
             { name: 'printPriceNGN', type: 'number', label: 'Price (₦)', min: 0 },
-            { name: 'printPriceUSD', type: 'number', label: 'Price ($)', min: 0 },
+            {
+              name: 'printPriceUSD',
+              type: 'number',
+              label: 'Price ($)',
+              min: 0,
+              admin: { description: 'Set ₦, $ or both. Other currencies (GH₵, D, Le) are worked out from these with the Site settings rates.' },
+            },
           ],
         },
         {
@@ -146,7 +152,13 @@ export const Books: CollectionConfig = {
           type: 'row',
           fields: [
             { name: 'ebookPriceNGN', type: 'number', label: 'Price (₦)', min: 0 },
-            { name: 'ebookPriceUSD', type: 'number', label: 'Price ($)', min: 0 },
+            {
+              name: 'ebookPriceUSD',
+              type: 'number',
+              label: 'Price ($)',
+              min: 0,
+              admin: { description: 'Set ₦, $ or both. Other currencies (GH₵, D, Le) are worked out from these with the Site settings rates.' },
+            },
           ],
         },
         {

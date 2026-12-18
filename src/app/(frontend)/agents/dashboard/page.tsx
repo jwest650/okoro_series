@@ -58,7 +58,8 @@ export default async function AgentDashboard() {
   const shownTier = monthTier.rate > agentTier.rate ? monthTier : agentTier
   const upcoming = nextTier(shownTier)
   const fixedRate = typeof agent.commissionRate === 'number' ? agent.commissionRate : null
-  const link = siteUrl(`/?ref=${agent.referralCode}`)
+  // Lands on the bookshop, where visitors can order straight away (the code works on any page).
+  const link = siteUrl(`/books?ref=${agent.referralCode}`)
 
   // Totals per currency, counting only paid orders.
   const totals = new Map<CurrencyCode, { sales: number; owed: number; paid: number; count: number }>()

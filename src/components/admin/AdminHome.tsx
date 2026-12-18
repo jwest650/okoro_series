@@ -35,11 +35,12 @@ function listUrl(collection: string, where?: Record<string, string>) {
 }
 
 export async function AdminHome({ payload, user }: { payload: Payload; user?: TypedUser | null }) {
-  const [pendingOrders, paidOrders, newBookings, pendingAgents, books, posts, recent, settings] = await Promise.all([
+  const [pendingOrders, paidOrders, newBookings, pendingAgents, owedCommission, books, posts, recent, settings] = await Promise.all([
     payload.count({ collection: 'orders', where: { status: { equals: 'pending' } } }),
     payload.count({ collection: 'orders', where: { status: { equals: 'paid' } } }),
     payload.count({ collection: 'booking-requests', where: { status: { equals: 'new' } } }),
     payload.count({ collection: 'agents', where: { status: { equals: 'pending' } } }),
+    payload.count({ collection: 'orders', where: { commissionStatus: { equals: 'owed' } } }),
     payload.count({ collection: 'books', where: { _status: { equals: 'published' } } }),
     payload.count({ collection: 'posts', where: { _status: { equals: 'published' } } }),
     payload.find({ collection: 'orders', sort: '-createdAt', limit: 6, depth: 0 }),
@@ -61,6 +62,7 @@ export async function AdminHome({ payload, user }: { payload: Payload; user?: Ty
     { count: paidOrders.totalDocs, label: 'Paid, to dispatch', hint: 'Mark complete once delivered', href: listUrl('orders', { status: 'paid' }) },
     { count: newBookings.totalDocs, label: 'New talk requests', hint: 'Reply with a quote', href: listUrl('booking-requests', { status: 'new' }) },
     { count: pendingAgents.totalDocs, label: 'Agent applications', hint: 'Approve or reject', href: listUrl('agents', { status: 'pending' }) },
+    { count: owedCommission.totalDocs, label: 'Orders with commission owed', hint: 'Pay agents, then record it', href: '/admin/commissions' },
   ]
 
   const checks = [

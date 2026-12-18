@@ -36,7 +36,7 @@ export async function createStripeCheckout(order: Order): Promise<string> {
         },
       },
     })),
-    success_url: `${orderUrl(order.id)}&paid=1`,
+    success_url: `${orderUrl(order.id, order.downloadVersion)}&paid=1`,
     cancel_url: siteUrl('/cart?cancelled=1'),
   })
   if (!session.url) throw new Error('Stripe did not return a checkout URL')

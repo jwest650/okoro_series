@@ -39,5 +39,5 @@ export async function GET(req: Request) {
     payload.logger.error({ err, msg: `Paystack verify failed for ${reference}` })
   }
 
-  redirect(`${orderUrl(order.id)}&paid=1`)
+  redirect(`${orderUrl(order.id, order.downloadVersion)}&paid=1`)
 }

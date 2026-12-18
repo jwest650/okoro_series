@@ -26,7 +26,7 @@ Without payment keys, checkout in development offers a **"Simulate successful pa
 | Bookshop | `/books`, `/books/[slug]`, `/cart` | Bulk tiers (e.g. 50+ copies = 15% off) apply automatically to print copies. They are set per book or as defaults in Site settings. Prices are always recalculated on the server. |
 | Payment | `src/lib/payments.ts` | NGN → Paystack, USD → Stripe. Customers can also choose **Request an invoice** (bank transfer). Admin marks the order **Paid** once the money arrives. |
 | Ebooks | `/ebooks`, `/api/download` | PDFs are stored privately (Admin → Ebook files). Buyers get signed links that expire, and each download is stamped with the buyer's name, email and order number. |
-| Agents | `/agents`, `/agents/dashboard` | Teachers apply (status *Pending*). Admin sets them to *Approved*, which generates a referral code. Visitors who arrive through `?ref=CODE` are credited for 60 days. Commission is fixed when the order is placed and becomes *Owed* once the order is paid. |
+| Agents | `/agents`, `/agents/dashboard` | Teachers apply (status *Pending*). Admin sets them to *Approved*, which generates a referral code. Visitors who arrive through `/books?ref=CODE` (works on any page) are credited for 60 days. Commission is fixed when the order is placed and becomes *Owed* once the order is paid. |
 | Insights | `/insights` | Admin → Content → Insights, with drafts and publishing. |
 | Settings | Admin → Settings → Site settings | Bio, credentials, stats, testimonials, contact details, WhatsApp, bank details, commission rate, bulk tiers. |
 

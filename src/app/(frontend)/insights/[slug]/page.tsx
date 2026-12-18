@@ -17,7 +17,21 @@ type Props = { params: Promise<{ slug: string }> }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const post = await getPostBySlug((await params).slug)
-  return post ? { title: post.title, description: post.excerpt, openGraph: { type: 'article' } } : {}
+  if (!post) return {}
+  const cover = typeof post.cover === 'object' ? post.cover : null
+  const image = cover?.sizes?.card?.url || cover?.url
+  return {
+    title: post.title,
+    description: post.excerpt,
+    alternates: { canonical: `/insights/${post.slug}` },
+    openGraph: {
+      type: 'article',
+      siteName: 'Okoro Series',
+      publishedTime: post.publishedAt ?? undefined,
+      ...(image ? { images: [{ url: image, alt: cover?.alt || post.title }] } : {}),
+    },
+    ...(image ? { twitter: { card: 'summary_large_image' as const, images: [image] } } : {}),
+  }
 }
 
 export default async function PostPage({ params }: Props) {

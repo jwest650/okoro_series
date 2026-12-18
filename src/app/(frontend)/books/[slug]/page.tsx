@@ -14,7 +14,16 @@ type Props = { params: Promise<{ slug: string }> }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const book = await getBookBySlug((await params).slug)
-  return book ? { title: book.title, description: book.summary } : {}
+  if (!book) return {}
+  const cover = typeof book.cover === 'object' ? book.cover : null
+  const image = cover?.sizes?.card?.url || cover?.url
+  return {
+    title: book.title,
+    description: book.summary,
+    alternates: { canonical: `/books/${book.slug}` },
+    // Share previews show the book's cover when it has one (otherwise the site's default picture).
+    ...(image ? { openGraph: { siteName: 'Okoro Series', images: [{ url: image, alt: cover?.alt || book.title }] }, twitter: { card: 'summary_large_image', images: [image] } } : {}),
+  }
 }
 
 export default async function BookPage({ params }: Props) {
