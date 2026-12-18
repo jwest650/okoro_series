@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js / build output
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets — never commit real keys
+.env
+.env.*
+!.env.example
+
+# uploaded files (local storage when R2 is not configured)
+# media/ = public images, private/ = paid e-book PDFs
+/media/
+/private/
+
+# tooling / OS
+.DS_Store
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.vscode/
+.idea/
+.playwright-cli/
+coverage/

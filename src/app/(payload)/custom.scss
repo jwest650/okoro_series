@@ -1,0 +1,255 @@
+// Okoro Series admin theme.
+// Payload builds every admin colour from one grey scale (--color-base-*), so
+// replacing it with a warm "paper to ink" scale re-themes the whole admin.
+// Brand: ink #14213d, paper #faf8f5, crimson #b91c1c, ochre #d97706.
+
+:root {
+  --color-base-0: rgb(255, 255, 255);
+  --color-base-50: rgb(250, 248, 245);
+  --color-base-100: rgb(242, 238, 231);
+  --color-base-150: rgb(231, 225, 215);
+  --color-base-200: rgb(219, 212, 200);
+  --color-base-250: rgb(206, 198, 184);
+  --color-base-300: rgb(191, 182, 167);
+  --color-base-350: rgb(173, 164, 149);
+  --color-base-400: rgb(154, 146, 131);
+  --color-base-450: rgb(135, 128, 114);
+  --color-base-500: rgb(116, 110, 98);
+  --color-base-550: rgb(98, 93, 83);
+  --color-base-600: rgb(82, 78, 70);
+  --color-base-650: rgb(68, 65, 59);
+  --color-base-700: rgb(56, 54, 49);
+  --color-base-750: rgb(45, 46, 52);
+  --color-base-800: rgb(34, 40, 58);
+  --color-base-850: rgb(28, 37, 60);
+  --color-base-900: rgb(24, 35, 62);
+  --color-base-950: rgb(22, 34, 62);
+  --color-base-1000: rgb(20, 33, 61);
+
+  --okoro-ink: #14213d;
+  --okoro-pen: #b91c1c;
+  --okoro-ochre: #d97706;
+  --style-radius-s: 6px;
+  --style-radius-m: 8px;
+  --style-radius-l: 12px;
+}
+
+html[data-theme='light'] {
+  --theme-bg: var(--color-base-50);
+}
+
+// Headings in the site's serif.
+.doc-header__title,
+.collection-list__header h1,
+.list-header h1,
+.render-title,
+.global-edit h1,
+.dashboard h2,
+.collections__header h1 {
+  font-family: var(--okoro-display, var(--font-serif));
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+// Primary buttons: ink, turning crimson on hover.
+html[data-theme='light'] .btn--style-primary {
+  --bg-color: var(--okoro-ink);
+  --hover-bg: var(--okoro-pen);
+  --color: #fff;
+  --hover-color: #fff;
+}
+
+// Focus rings in ochre.
+html[data-theme='light'] {
+  --theme-success-500: rgb(47, 79, 62);
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline-color: var(--okoro-ochre);
+}
+
+// ---------------------------------------------------------------------------
+// Sidebar: navy, like the website's footer.
+// ---------------------------------------------------------------------------
+.nav {
+  background: linear-gradient(180deg, #14213d 0%, #172645 100%);
+  border-right-color: transparent;
+  color: rgba(250, 248, 245, 0.85);
+
+  .nav__label,
+  .nav__link {
+    color: rgba(250, 248, 245, 0.78);
+  }
+
+  .nav__link {
+    border-radius: 6px;
+    transition: color 0.15s;
+
+    &:hover,
+    &:focus-visible {
+      color: #fff;
+      text-decoration: none;
+    }
+
+    &.active,
+    &:has(.nav__link-indicator) {
+      color: #fff;
+    }
+  }
+
+  .nav__link-indicator {
+    background: var(--okoro-ochre);
+    width: 3px;
+  }
+
+  .nav-group__toggle {
+    color: #fcd9a8;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .nav-group__indicator svg,
+  .nav-group__indicator path {
+    stroke: rgba(250, 248, 245, 0.5);
+  }
+
+  .nav__controls a,
+  .nav__controls button,
+  .nav__log-out {
+    color: rgba(250, 248, 245, 0.7);
+
+    svg,
+    path {
+      stroke: currentColor;
+    }
+
+    &:hover {
+      color: #fff;
+    }
+  }
+
+  .nav__mobile-close svg,
+  .nav__mobile-close path {
+    stroke: #fff;
+  }
+}
+
+// Author Studio link sits at the top of the dark sidebar.
+.nav .studio-nav-link {
+  border-color: rgba(250, 248, 245, 0.2);
+  background: rgba(250, 248, 245, 0.06);
+  color: #fff;
+
+  &:hover {
+    background: rgba(250, 248, 245, 0.12);
+  }
+
+  &--active {
+    border-color: var(--okoro-pen);
+    background: var(--okoro-pen);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard collection cards.
+// ---------------------------------------------------------------------------
+.dashboard .card {
+  background: var(--theme-elevation-0);
+  border-color: var(--theme-elevation-150);
+  border-radius: 10px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+
+  &:hover {
+    border-color: var(--okoro-ochre);
+    box-shadow: 0 10px 24px -18px rgba(20, 33, 61, 0.55);
+    transform: translateY(-1px);
+  }
+}
+
+.dashboard .card__title {
+  font-weight: 600;
+}
+
+// ---------------------------------------------------------------------------
+// Brand marks.
+// ---------------------------------------------------------------------------
+.okoro-logo {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+
+  &__mark {
+    font-family: var(--okoro-display, var(--font-serif));
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--okoro-ink);
+
+    span {
+      color: var(--okoro-ochre);
+    }
+  }
+
+  &__tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--theme-elevation-500);
+  }
+}
+
+.okoro-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--okoro-ink);
+  color: #fcd9a8;
+  font-family: var(--okoro-display, var(--font-serif));
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+// The top bar's home link is an 18px slot: shrink the monogram to fit it.
+.step-nav__home {
+  width: auto;
+
+  > * {
+    overflow: visible;
+    width: auto;
+  }
+
+  .okoro-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    font-size: 9px;
+  }
+}
+
+// Login / forgot-password screens: a card on warm paper.
+.template-minimal {
+  background:
+    radial-gradient(60% 50% at 50% 0%, rgba(217, 119, 6, 0.1), transparent 70%),
+    var(--color-base-50);
+
+  .template-minimal__wrap {
+    padding: 36px 32px;
+    border: 1px solid var(--theme-elevation-150);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 30px 60px -40px rgba(20, 33, 61, 0.45);
+  }
+}
