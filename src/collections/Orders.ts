@@ -35,6 +35,18 @@ export const Orders: CollectionConfig = {
   },
   endpoints: [resendDownloadLinks, orderShareLinks, orderDownloads, revokeOrderLinks, resetOrderDownloads],
   hooks: {
+    // A download log must point at an order, so remove an order's logs with it
+    // (otherwise deleting an order that was ever downloaded fails).
+    beforeDelete: [
+      async ({ id, req }) => {
+        await req.payload.delete({
+          collection: 'download-logs',
+          where: { order: { equals: id } },
+          overrideAccess: true,
+          req,
+        })
+      },
+    ],
     beforeChange: [
       ({ data, originalDoc }) => {
         const becamePaid = data.status === 'paid' && originalDoc?.status !== 'paid'

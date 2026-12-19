@@ -5,8 +5,11 @@
  * Without it, uploads are stored on local disk (fine for development only —
  * serverless hosts like Vercel have no persistent disk).
  */
-/** Folders inside the bucket. The download route reads e-books from `ebooks/`. */
-export const STORAGE_PREFIXES = { media: 'media', samples: 'samples', ebooks: 'ebooks' } as const
+/**
+ * Folders inside the bucket. The download route reads e-books from `ebooks/` and keeps
+ * each buyer's stamped copy in `deliveries/` (safe to expire with a bucket lifecycle rule).
+ */
+export const STORAGE_PREFIXES = { media: 'media', samples: 'samples', ebooks: 'ebooks', deliveries: 'deliveries' } as const
 
 /** 100 MB: comfortably above any e-book PDF. */
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024

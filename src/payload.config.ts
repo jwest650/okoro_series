@@ -2,6 +2,7 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { resendAdapter } from '@payloadcms/email-resend'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { s3Storage } from '@payloadcms/storage-s3'
+import { attachDatabasePool } from '@vercel/functions'
 import path from 'path'
 import { buildConfig } from 'payload'
 import sharp from 'sharp'
@@ -28,8 +29,24 @@ const dirname = path.dirname(filename)
 
 const storage = s3Config()
 
+/**
+ * Addresses allowed to make logged-in admin requests (Payload's CSRF check). Saves from
+ * any other address are refused with "You are not allowed to perform this action".
+ * The site URL, plus this deployment's own Vercel addresses (production, branch, preview).
+ */
+const trustedOrigins = [
+  process.env.NEXT_PUBLIC_SITE_URL,
+  ...[process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_URL]
+    .filter(Boolean)
+    .map((host) => `https://${host}`),
+]
+  .filter((o): o is string => Boolean(o))
+  .map((o) => o.replace(/\/$/, ''))
+
 export default buildConfig({
   serverURL: process.env.NEXT_PUBLIC_SITE_URL || '',
+  csrf: trustedOrigins,
+  cors: trustedOrigins,
   admin: {
     user: Users.slug,
     importMap: { baseDir: path.resolve(dirname) },
@@ -89,8 +106,21 @@ export default buildConfig({
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },
+  // Neon Postgres. The app uses the pooled URL (DATABASE_URL, host has -pooler);
+  // `pnpm migrate` sets PAYLOAD_DB_DIRECT=1 so schema changes use the direct URL.
+  // On Vercel, keeps a function alive just long enough to close idle Neon
+  // connections before it is suspended, so they are not left open (Neon's advice).
+  onInit: async (payload) => {
+    if (process.env.VERCEL) attachDatabasePool(payload.db.pool)
+  },
   db: postgresAdapter({
-    pool: { connectionString: process.env.DATABASE_URL || '' },
+    pool: {
+      connectionString:
+        (process.env.PAYLOAD_DB_DIRECT && process.env.DATABASE_URL_UNPOOLED) ||
+        process.env.DATABASE_URL ||
+        '',
+    },
+    migrationDir: path.resolve(dirname, 'migrations'),
   }),
   // Without RESEND_API_KEY, Payload logs emails to the console instead of sending them.
   email: process.env.RESEND_API_KEY

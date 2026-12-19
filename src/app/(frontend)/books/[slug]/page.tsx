@@ -42,12 +42,13 @@ export default async function BookPage({ params }: Props) {
           <span className="text-ink">{book.title}</span>
         </nav>
 
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,320px)_1fr_minmax(0,340px)]">
-          <div className="mx-auto w-full max-w-[320px] text-[18px]">
-            <BookCover book={book} priority sizes="320px" />
-          </div>
+        <div className="grid gap-12 lg:grid-cols-[1fr_minmax(0,340px)]">
+          {/* The cover floats left so the title, summary and description wrap around it. */}
+          <div className="flow-root">
+            <div className="mx-auto mb-8 w-full max-w-[260px] text-[15px] sm:float-left sm:mb-6 sm:mr-8 sm:w-[220px] sm:text-[13px] lg:w-[260px] lg:text-[15px]">
+              <BookCover book={book} priority sizes="(min-width: 1024px) 260px, 220px" />
+            </div>
 
-          <div>
             <div className="flex flex-wrap gap-2 text-xs">
               {level && <span className="rounded bg-ink/5 px-2 py-1 font-medium">{level}</span>}
               {(book.exams ?? []).map((e) => (
@@ -68,7 +69,7 @@ export default async function BookPage({ params }: Props) {
 
             {book.description && <RichText data={book.description} className="mt-8" />}
 
-            <dl className="mt-8 grid grid-cols-3 gap-4 border-t border-line pt-6 text-sm">
+            <dl className="clear-both mt-8 grid grid-cols-3 gap-4 border-t border-line pt-6 text-sm">
               {book.pages && <div><dt className="text-muted">Pages</dt><dd className="font-medium">{book.pages}</dd></div>}
               {book.edition && <div><dt className="text-muted">Edition</dt><dd className="font-medium">{book.edition}</dd></div>}
               {book.isbn && <div><dt className="text-muted">ISBN</dt><dd className="font-mono font-medium">{book.isbn}</dd></div>}

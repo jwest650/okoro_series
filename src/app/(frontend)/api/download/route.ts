@@ -8,7 +8,7 @@ import {
   logDownload,
   sameEmail,
 } from '@/lib/downloads'
-import { readEbookFile, stampEbook } from '@/lib/ebooks'
+import { readEbookFile, signedEbookDownload, stampEbook } from '@/lib/ebooks'
 import { siteUrl } from '@/lib/site'
 import { slugify } from '@/lib/slug'
 import { downloadConfirmToken, verifyDownload, verifyDownloadConfirmToken } from '@/lib/tokens'
@@ -99,14 +99,27 @@ export async function POST(req: Request) {
     return backTo(query, 'missing')
   }
 
-  let body: Uint8Array
+  const downloadName = `${slugify(book!.title) || 'ebook'}.${format}`
+  const buyer = { name: order.customer.name, email: order.customer.email, orderNumber: order.orderNumber }
+  // With S3 storage the browser is sent to a short-lived signed link, so files of any
+  // size download (Vercel limits a response to 4.5 MB). Locally the bytes are sent here.
+  let location: string | null = null
+  let body: Uint8Array | null = null
   try {
-    const original = await readEbookFile(file.filename)
-    // PDFs are stamped with the buyer's details; EPUBs are delivered as uploaded.
-    body =
-      format === 'pdf'
-        ? await stampEbook(original, { name: order.customer.name, email: order.customer.email, orderNumber: order.orderNumber })
-        : original
+    location = await signedEbookDownload({
+      orderId,
+      bookId,
+      version: order.downloadVersion ?? 0,
+      format,
+      file: { filename: file.filename, updatedAt: file.updatedAt },
+      buyer,
+      downloadName,
+    })
+    if (!location) {
+      const original = await readEbookFile(file.filename)
+      // PDFs are stamped with the buyer's details; EPUBs are delivered as uploaded.
+      body = format === 'pdf' ? await stampEbook(original, buyer) : original
+    }
   } catch (err) {
     payload.logger.error({ err, msg: `E-book ${format} preparation failed for order ${order.orderNumber}` })
     return backTo(query, 'failed')
@@ -114,15 +127,23 @@ export async function POST(req: Request) {
 
   await log('downloaded')
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
-  return new Response(Buffer.from(body), {
+  const confirmCookie = `${cookieName}=${downloadConfirmToken(orderId, order.downloadVersion)}; Path=/; Max-Age=${
+    CONFIRM_COOKIE_DAYS * 24 * 60 * 60
+  }; HttpOnly; SameSite=Lax${secure}`
+
+  if (location) {
+    return new Response(null, {
+      status: 303,
+      headers: { Location: location, 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex', 'Set-Cookie': confirmCookie },
+    })
+  }
+  return new Response(Buffer.from(body!), {
     headers: {
       'Content-Type': format === 'pdf' ? 'application/pdf' : 'application/epub+zip',
-      'Content-Disposition': `attachment; filename="${slugify(book!.title) || 'ebook'}.${format}"`,
+      'Content-Disposition': `attachment; filename="${downloadName}"`,
       'Cache-Control': 'private, no-store',
       'X-Robots-Tag': 'noindex',
-      'Set-Cookie': `${cookieName}=${downloadConfirmToken(orderId, order.downloadVersion)}; Path=/; Max-Age=${
-        CONFIRM_COOKIE_DAYS * 24 * 60 * 60
-      }; HttpOnly; SameSite=Lax${secure}`,
+      'Set-Cookie': confirmCookie,
     },
   })
 }

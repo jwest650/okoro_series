@@ -1,9 +1,11 @@
-import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+import crypto from 'crypto'
 import fs from 'fs/promises'
 import path from 'path'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 
-import { s3Config } from './storage'
+import { s3Config, STORAGE_PREFIXES } from './storage'
 
 /** Loads the original PDF bytes from R2/S3 in production, or local disk in development. */
 export async function readEbookFile(filename: string): Promise<Uint8Array> {
@@ -61,4 +63,76 @@ export async function stampEbook(
   pdf.setKeywords([toAscii(buyer.orderNumber), toAscii(buyer.email)])
   pdf.setProducer('Okoro Series')
   return pdf.save()
+}
+
+/** How long the signed storage link handed to the buyer's browser works. */
+export const DELIVERY_LINK_SECONDS = 5 * 60
+
+type Buyer = { name: string; email: string; orderNumber: string }
+
+function isMissing(err: unknown): boolean {
+  const e = err as { name?: string; $metadata?: { httpStatusCode?: number } }
+  return e?.name === 'NotFound' || e?.name === 'NoSuchKey' || e?.$metadata?.httpStatusCode === 404
+}
+
+/**
+ * Prepares a buyer's copy in the bucket and returns a short-lived signed link to it,
+ * so large files never pass through the web server (Vercel caps a response at 4.5 MB).
+ *
+ * PDFs: stamped once and saved under `deliveries/`, then reused on later downloads.
+ * The key includes the link version, the source file and the buyer details, so
+ * revoking links, replacing the PDF or correcting the buyer's name makes a fresh copy.
+ * EPUBs are not stamped, so the link points at the original file.
+ *
+ * Returns null without S3 storage (local development): the caller sends the bytes itself.
+ */
+export async function signedEbookDownload(args: {
+  orderId: number
+  bookId: number
+  version: number
+  format: 'pdf' | 'epub'
+  file: { filename: string; updatedAt?: string | null }
+  buyer: Buyer
+  downloadName: string
+}): Promise<string | null> {
+  const cfg = s3Config()
+  if (!cfg) return null
+  const client = new S3Client(cfg.client)
+  const sourceKey = `${cfg.ebookPrefix}/${args.file.filename}`
+  let key = sourceKey
+
+  if (args.format === 'pdf') {
+    const fingerprint = crypto
+      .createHash('sha256')
+      .update([args.file.filename, args.file.updatedAt ?? '', args.buyer.name, args.buyer.email, args.buyer.orderNumber].join('|'))
+      .digest('hex')
+      .slice(0, 16)
+    key = `${STORAGE_PREFIXES.deliveries}/${args.orderId}/${args.bookId}-v${args.version}-${fingerprint}.pdf`
+
+    let exists = true
+    try {
+      await client.send(new HeadObjectCommand({ Bucket: cfg.bucket, Key: key }))
+    } catch (err) {
+      if (!isMissing(err)) throw err
+      exists = false
+    }
+    if (!exists) {
+      const stamped = await stampEbook(await readEbookFile(args.file.filename), args.buyer)
+      await client.send(
+        new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: stamped, ContentType: 'application/pdf' }),
+      )
+    }
+  }
+
+  return getSignedUrl(
+    client,
+    new GetObjectCommand({
+      Bucket: cfg.bucket,
+      Key: key,
+      ResponseContentType: args.format === 'pdf' ? 'application/pdf' : 'application/epub+zip',
+      ResponseContentDisposition: `attachment; filename="${args.downloadName}"`,
+      ResponseCacheControl: 'private, no-store',
+    }),
+    { expiresIn: DELIVERY_LINK_SECONDS },
+  )
 }
