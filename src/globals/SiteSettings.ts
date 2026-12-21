@@ -222,6 +222,16 @@ export const SiteSettings: GlobalConfig = {
               },
             },
             {
+              name: 'stampEbooks',
+              type: 'checkbox',
+              label: 'Stamp buyer details on PDF e-books',
+              defaultValue: true,
+              admin: {
+                description:
+                  'Prints "Licensed to <name> (<email>) - Order <number>" at the foot of every page of each buyer\'s PDF, so shared copies can be traced. Turn off to send the PDF exactly as uploaded. Password-protected PDFs are always sent unstamped. EPUBs are never stamped.',
+              },
+            },
+            {
               name: 'ebookTags',
               type: 'array',
               label: 'Included with every ebook',

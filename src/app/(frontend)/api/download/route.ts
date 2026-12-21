@@ -8,7 +8,7 @@ import {
   logDownload,
   sameEmail,
 } from '@/lib/downloads'
-import { readEbookFile, signedEbookDownload, stampEbook } from '@/lib/ebooks'
+import { readEbookFile, signedEbookDownload, stampEbookOrNull } from '@/lib/ebooks'
 import { siteUrl } from '@/lib/site'
 import { slugify } from '@/lib/slug'
 import { downloadConfirmToken, verifyDownload, verifyDownloadConfirmToken } from '@/lib/tokens'
@@ -82,7 +82,9 @@ export async function POST(req: Request) {
   }
 
   // 3. Download limit per e-book (PDF and EPUB together).
-  const limit = downloadLimitOf(await getSettings())
+  const settings = await getSettings()
+  const stamp = settings.stampEbooks !== false
+  const limit = downloadLimitOf(settings)
   if (limit !== null) {
     const used = (await downloadsUsed(payload, order)).get(bookId) ?? 0
     if (used >= limit) {
@@ -111,14 +113,17 @@ export async function POST(req: Request) {
       bookId,
       version: order.downloadVersion ?? 0,
       format,
-      file: { filename: file.filename, updatedAt: file.updatedAt },
+      file: { filename: file.filename, prefix: file.prefix, _objectKey: file._objectKey, updatedAt: file.updatedAt },
       buyer,
       downloadName,
+      stamp,
+      warn: (msg) => payload.logger.warn(msg),
     })
     if (!location) {
-      const original = await readEbookFile(file.filename)
-      // PDFs are stamped with the buyer's details; EPUBs are delivered as uploaded.
-      body = format === 'pdf' ? await stampEbook(original, buyer) : original
+      const original = await readEbookFile({ filename: file.filename, prefix: file.prefix, _objectKey: file._objectKey })
+      // PDFs are stamped with the buyer's details (unless turned off); EPUBs are delivered as uploaded.
+      body =
+        format === 'pdf' && stamp ? ((await stampEbookOrNull(original, buyer, (msg) => payload.logger.warn(msg))) ?? original) : original
     }
   } catch (err) {
     payload.logger.error({ err, msg: `E-book ${format} preparation failed for order ${order.orderNumber}` })

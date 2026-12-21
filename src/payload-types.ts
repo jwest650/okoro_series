@@ -1316,6 +1316,10 @@ export interface SiteSetting {
    */
   downloadLimit?: number | null;
   /**
+   * Prints "Licensed to <name> (<email>) - Order <number>" at the foot of every page of each buyer's PDF, so shared copies can be traced. Turn off to send the PDF exactly as uploaded. Password-protected PDFs are always sent unstamped. EPUBs are never stamped.
+   */
+  stampEbooks?: boolean | null;
+  /**
    * Shown once above the library on the E-Books page. Only list what every ebook really includes.
    */
   ebookTags?:
@@ -1411,6 +1415,7 @@ export interface SiteSettingsSelect<T extends boolean = true> {
   bankDetails?: T;
   ebookLinkDays?: T;
   downloadLimit?: T;
+  stampEbooks?: T;
   ebookTags?:
     | T
     | {

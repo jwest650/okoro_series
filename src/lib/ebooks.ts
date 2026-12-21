@@ -7,18 +7,30 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 
 import { s3Config, STORAGE_PREFIXES } from './storage'
 
+/** The parts of an e-book file record that locate it in storage. */
+export type EbookFileRef = { filename: string; prefix?: string | null; _objectKey?: string | null; updatedAt?: string | null }
+
+/**
+ * Where an uploaded e-book sits in the bucket. Uploads made straight from the admin
+ * go into their own random folder, saved on the record as `_objectKey`
+ * (`ebooks/<_objectKey>/<filename>`); older uploads sit directly in `ebooks/`.
+ */
+export function ebookStorageKey(file: EbookFileRef, fallbackPrefix: string): string {
+  const clean = (v?: string | null) => (v ?? '').replace(/^\/+|\/+$/g, '')
+  return [clean(file.prefix) || fallbackPrefix, clean(file._objectKey), file.filename].filter(Boolean).join('/')
+}
+
 /** Loads the original PDF bytes from R2/S3 in production, or local disk in development. */
-export async function readEbookFile(filename: string): Promise<Uint8Array> {
+export async function readEbookFile(file: EbookFileRef): Promise<Uint8Array> {
   const cfg = s3Config()
   if (cfg) {
     const client = new S3Client(cfg.client)
-    const res = await client.send(
-      new GetObjectCommand({ Bucket: cfg.bucket, Key: `${cfg.ebookPrefix}/${filename}` }),
-    )
-    if (!res.Body) throw new Error(`Ebook file not found in storage: ${filename}`)
+    const key = ebookStorageKey(file, cfg.ebookPrefix)
+    const res = await client.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }))
+    if (!res.Body) throw new Error(`Ebook file not found in storage: ${key}`)
     return res.Body.transformToByteArray()
   }
-  const safeName = path.basename(filename)
+  const safeName = path.basename(file.filename)
   return fs.readFile(path.resolve(process.cwd(), 'private/ebooks', safeName))
 }
 
@@ -40,6 +52,8 @@ export async function stampEbook(
   buyer: { name: string; email: string; orderNumber: string },
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.load(original, { ignoreEncryption: true })
+  // pdf-lib cannot edit encrypted PDFs (e.g. ones locked against editing or printing).
+  if (pdf.isEncrypted) throw new Error('The PDF is password-protected, so it cannot be stamped')
   const font = await pdf.embedFont(StandardFonts.Helvetica)
   const line = toAscii(
     `Licensed to ${buyer.name} (${buyer.email}) - Order ${buyer.orderNumber} - Personal copy, do not share`,
@@ -65,6 +79,26 @@ export async function stampEbook(
   return pdf.save()
 }
 
+/**
+ * Stamps the PDF, or returns null when that isn't possible (a password-protected or
+ * damaged PDF), so the buyer still gets the book, unstamped, instead of an error.
+ */
+export async function stampEbookOrNull(
+  original: Uint8Array,
+  buyer: Buyer,
+  warn: (message: string) => void,
+): Promise<Uint8Array | null> {
+  try {
+    return await stampEbook(original, buyer)
+  } catch (err) {
+    warn(
+      `E-book for order ${buyer.orderNumber} sent WITHOUT the buyer stamp: ${(err as Error).message}. ` +
+        'Upload an unprotected copy of the PDF to have buyer copies stamped.',
+    )
+    return null
+  }
+}
+
 /** How long the signed storage link handed to the buyer's browser works. */
 export const DELIVERY_LINK_SECONDS = 5 * 60
 
@@ -82,7 +116,7 @@ function isMissing(err: unknown): boolean {
  * PDFs: stamped once and saved under `deliveries/`, then reused on later downloads.
  * The key includes the link version, the source file and the buyer details, so
  * revoking links, replacing the PDF or correcting the buyer's name makes a fresh copy.
- * EPUBs are not stamped, so the link points at the original file.
+ * EPUBs, and PDFs when stamping is off in Site settings, link to the original file.
  *
  * Returns null without S3 storage (local development): the caller sends the bytes itself.
  */
@@ -91,20 +125,24 @@ export async function signedEbookDownload(args: {
   bookId: number
   version: number
   format: 'pdf' | 'epub'
-  file: { filename: string; updatedAt?: string | null }
+  file: EbookFileRef
   buyer: Buyer
   downloadName: string
+  /** Stamp PDFs with the buyer's details (Site settings). Defaults to true. */
+  stamp?: boolean
+  /** Called when a PDF has to be sent unstamped. */
+  warn?: (message: string) => void
 }): Promise<string | null> {
   const cfg = s3Config()
   if (!cfg) return null
   const client = new S3Client(cfg.client)
-  const sourceKey = `${cfg.ebookPrefix}/${args.file.filename}`
+  const sourceKey = ebookStorageKey(args.file, cfg.ebookPrefix)
   let key = sourceKey
 
-  if (args.format === 'pdf') {
+  if (args.format === 'pdf' && args.stamp !== false) {
     const fingerprint = crypto
       .createHash('sha256')
-      .update([args.file.filename, args.file.updatedAt ?? '', args.buyer.name, args.buyer.email, args.buyer.orderNumber].join('|'))
+      .update([sourceKey, args.file.updatedAt ?? '', args.buyer.name, args.buyer.email, args.buyer.orderNumber].join('|'))
       .digest('hex')
       .slice(0, 16)
     key = `${STORAGE_PREFIXES.deliveries}/${args.orderId}/${args.bookId}-v${args.version}-${fingerprint}.pdf`
@@ -117,10 +155,14 @@ export async function signedEbookDownload(args: {
       exists = false
     }
     if (!exists) {
-      const stamped = await stampEbook(await readEbookFile(args.file.filename), args.buyer)
-      await client.send(
-        new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: stamped, ContentType: 'application/pdf' }),
-      )
+      const stamped = await stampEbookOrNull(await readEbookFile(args.file), args.buyer, args.warn ?? console.warn)
+      if (stamped) {
+        await client.send(
+          new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: stamped, ContentType: 'application/pdf' }),
+        )
+      } else {
+        key = sourceKey // Can't be stamped: link to the original, as for EPUBs.
+      }
     }
   }
 
