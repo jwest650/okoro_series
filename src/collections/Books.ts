@@ -39,7 +39,7 @@ export const Books: CollectionConfig = {
         {
           name: 'badge',
           type: 'text',
-          admin: { description: 'Short label on the shop card, e.g. "Bestseller • Senior Secondary"' },
+          admin: { description: 'Short label above the title on the book page, e.g. "Bestseller • Senior Secondary"' },
         },
       ],
     },

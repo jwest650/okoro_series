@@ -55,6 +55,7 @@ export default async function BookPage({ params }: Props) {
                 <span key={e} className="rounded bg-ochre/15 px-2 py-1 font-mono font-medium text-ochre-deep">{e}</span>
               ))}
             </div>
+            {book.badge && <p className="mt-4 text-xs font-semibold uppercase tracking-[0.12em] text-ochre-deep">{book.badge}</p>}
             <h1 className="mt-4 text-4xl leading-tight sm:text-5xl">{book.title}</h1>
             {book.subtitle && <p className="mt-3 text-xl text-muted">{book.subtitle}</p>}
             <p className="mt-6 text-lg leading-relaxed">{book.summary}</p>

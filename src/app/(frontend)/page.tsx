@@ -29,7 +29,6 @@ export default async function HomePage() {
 
   const rates = ratesFrom(settings)
   const tiers = siteTiers(settings)
-  const ebookTags = settings.ebookTags?.length ? settings.ebookTags.map((t) => t.text) : undefined
   // Flagship books chosen in Site settings, else the first featured books.
   const chosen = (settings.heroBooks ?? []).filter((b): b is Book => typeof b === 'object' && b !== null)
   const heroBooks = (chosen.length ? chosen : [...new Set([...books.filter((b) => b.featured), ...books])]).slice(0, 2)
@@ -175,7 +174,7 @@ export default async function HomePage() {
             intro={EBOOK_COPY.intro}
             action={<Link href="/ebooks" className="btn-outline">All e-books</Link>}
           />
-          <EbookLibrary books={books} rates={rates} tags={ebookTags} limit={4} />
+          <EbookLibrary books={books} rates={rates} limit={4} />
         </div>
       </section>
 

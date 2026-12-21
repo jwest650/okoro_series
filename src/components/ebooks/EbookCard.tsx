@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useRef } from 'react'
 
 import { BookMockup } from '@/components/BookMockup'
@@ -15,14 +16,11 @@ export type EbookCardProps = {
     id: number
     slug: string
     title: string
-    summary: string
     categoryLabel: string | null
-    pages: number | null
     cover: Pick<Book, 'title' | 'subtitle' | 'cover' | 'coverColor' | 'exams'>
   }
   prices: Partial<Record<CurrencyCode, number>>
   formatTag: string
-  tags: string[]
   samplePdf: string | null
   excerpt: React.ReactNode
 }
@@ -35,7 +33,7 @@ function usePriceLabel(prices: Partial<Record<CurrencyCode, number>>): string | 
   return null
 }
 
-export function EbookCard({ book, prices, formatTag: tag, tags, samplePdf, excerpt }: EbookCardProps) {
+export function EbookCard({ book, prices, formatTag: tag, samplePdf, excerpt }: EbookCardProps) {
   const { add, openBag, checkoutMode } = useCart()
   // With WhatsApp ordering, the file arrives by email after payment, so nothing says "instant".
   const whatsapp = checkoutMode === 'whatsapp'
@@ -63,12 +61,12 @@ export function EbookCard({ book, prices, formatTag: tag, tags, samplePdf, excer
   return (
     <article className="group @container flex w-full flex-col overflow-hidden rounded-2xl bg-[#1b2742] text-paper shadow-[0_28px_56px_-34px_rgba(20,33,61,.9)] ring-1 ring-white/10 transition-transform duration-300 hover:-translate-y-1">
       {/* Cover stage */}
-      <div className="relative overflow-hidden px-6 pt-14 pb-8">
+      <div className="relative overflow-hidden px-6 pt-12 pb-5">
         <div
           className="absolute inset-0 opacity-60 [background:radial-gradient(120%_80%_at_50%_0%,rgba(217,119,6,.18),transparent_60%)]"
           aria-hidden
         />
-        <div className="absolute inset-x-4 top-4 flex items-start justify-between gap-2">
+        <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-ochre/60 bg-ochre/15 px-2.5 py-1 text-[11px] font-semibold text-ochre-soft">
             <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor" aria-hidden>
               <path d="M10 2a1 1 0 0 1 1 1v8.6l2.3-2.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L9 11.6V3a1 1 0 0 1 1-1zM4 15a1 1 0 0 1 1 1v1h10v-1a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z" />
@@ -79,36 +77,30 @@ export function EbookCard({ book, prices, formatTag: tag, tags, samplePdf, excer
             <span className="whitespace-nowrap rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-paper/80">{book.categoryLabel}</span>
           )}
         </div>
-        <BookMockup book={book.cover} angle={-18} className="relative mx-auto w-[128px] text-[9px]" />
+        <BookMockup book={book.cover} angle={-18} className="relative mx-auto w-[100px] text-[7px]" />
       </div>
 
-      {/* Details */}
-      <div className="flex flex-1 flex-col border-t border-white/10 px-5 pt-5 pb-6 @[20rem]:px-6">
-        <h3 className="text-[1.3rem] leading-snug text-paper">{book.title}</h3>
-        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-paper/65">{book.summary}</p>
-        <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="Included">
-          {/* The format is already the badge on the cover, so it is not repeated here. */}
-          {tags.filter((t) => t.toLowerCase() !== formatTag.toLowerCase()).map((t) => (
-            <li key={t} className="rounded border border-white/15 px-2 py-0.5 text-[11px] text-paper/80">{t}</li>
-          ))}
-        </ul>
-
-        <div className="mt-auto pt-6">
-          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="font-display text-3xl text-paper">{price ?? '—'}</span>
-            <span className="whitespace-nowrap text-xs text-paper/55">{book.pages ? `${book.pages} pages · ` : ''}one-time purchase</span>
-          </p>
-          <div className="mt-4 grid gap-2">
-            <button type="button" onClick={buy} disabled={!price} className="btn-primary gap-1 whitespace-nowrap px-3">
-              {/* The price sits just above, so narrow cards drop it from the label. */}
-              {verb} E-Book{price && <span className="hidden @[17rem]:inline">({price})</span>}
-            </button>
+      {/* Title, price and actions. Summary and page count are on the book page. */}
+      <div className="flex flex-1 flex-col border-t border-white/10 px-4 pt-4 pb-4 @[20rem]:px-5">
+        <h3 className="line-clamp-2 text-lg leading-snug text-paper" title={book.title}>
+          <Link href={`/books/${book.slug}`} className="hover:underline">{book.title}</Link>
+        </h3>
+        <div className="mt-auto pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <span className="font-display text-2xl text-paper">{price ?? '—'}</span>
             {hasSample && (
-              <button type="button" onClick={() => dialogRef.current?.showModal()} className="btn-outline-light whitespace-nowrap px-3">
-                Read Free Excerpt
+              <button
+                type="button"
+                onClick={() => dialogRef.current?.showModal()}
+                className="whitespace-nowrap py-1.5 text-sm text-ochre-soft underline underline-offset-4 hover:text-paper"
+              >
+                Free excerpt
               </button>
             )}
           </div>
+          <button type="button" onClick={buy} disabled={!price} className="btn-primary mt-3 w-full whitespace-nowrap px-3">
+            {verb} E-Book
+          </button>
         </div>
       </div>
 

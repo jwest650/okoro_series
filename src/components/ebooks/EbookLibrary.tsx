@@ -16,12 +16,13 @@ export const EBOOK_COPY = {
     'Prefer studying on your tablet, laptop, or smartphone? Download DRM-friendly digital editions with searchable past questions, clickable marking rubrics, and instant global delivery.',
 }
 
+/** What every e-book includes, shown once above the library on /ebooks. */
 export const DEFAULT_EBOOK_TAGS = ['Printable Worksheets Included', 'Lifetime Updates']
 
 /** Shapes published ebooks for the cards, rendering each excerpt on the server. */
 export function toEbookCards(
   books: Book[],
-  { rates, tags }: { rates?: ExchangeRates | null; tags?: string[] } = {},
+  { rates }: { rates?: ExchangeRates | null } = {},
 ): (EbookCardProps & { category: string | null })[] {
   return books
     .filter((b) => b.ebookAvailable)
@@ -31,14 +32,11 @@ export function toEbookCards(
         id: book.id,
         slug: book.slug ?? '',
         title: book.title,
-        summary: book.summary,
         categoryLabel: bookCategoryLabel(book.category),
-        pages: book.pages ?? null,
         cover: { title: book.title, subtitle: book.subtitle, cover: book.cover, coverColor: book.coverColor, exams: book.exams },
       },
       prices: pricesFor(book, 'ebook', rates),
       formatTag: book.epubFile ? 'Instant PDF + EPUB' : 'Instant PDF',
-      tags: tags ?? DEFAULT_EBOOK_TAGS,
       samplePdf: sampleUrl(book),
       excerpt: book.excerpt ? <RichText data={book.excerpt} className="reader-prose" /> : null,
     }))
@@ -48,17 +46,15 @@ export function toEbookCards(
 export function EbookLibrary({
   books,
   rates,
-  tags,
   limit,
   tabs = false,
 }: {
   books: Book[]
   rates?: ExchangeRates | null
-  tags?: string[]
   limit?: number
   tabs?: boolean
 }) {
-  const cards = toEbookCards(books, { rates, tags }).slice(0, limit)
+  const cards = toEbookCards(books, { rates }).slice(0, limit)
   if (!cards.length) return <p className="text-muted">E-books are coming soon.</p>
 
   const items = cards.map(({ category, ...props }) => ({ key: props.book.id, category, node: <EbookCard {...props} /> }))

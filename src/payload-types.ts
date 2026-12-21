@@ -241,7 +241,7 @@ export interface Book {
    */
   category?: ('past-questions' | 'essay-summary' | 'grammar-lexis') | null;
   /**
-   * Short label on the shop card, e.g. "Bestseller • Senior Secondary"
+   * Short label above the title on the book page, e.g. "Bestseller • Senior Secondary"
    */
   badge?: string | null;
   level: 'junior' | 'senior' | 'final' | 'teachers';
@@ -1316,7 +1316,7 @@ export interface SiteSetting {
    */
   downloadLimit?: number | null;
   /**
-   * Shown on every ebook card after the format tag ("Instant PDF" / "Instant PDF + EPUB"). Only list what every ebook really includes.
+   * Shown once above the library on the E-Books page. Only list what every ebook really includes.
    */
   ebookTags?:
     | {

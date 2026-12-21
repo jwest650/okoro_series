@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
-import { EBOOK_COPY, EbookLibrary, toEbookCards } from '@/components/ebooks/EbookLibrary'
+import { DEFAULT_EBOOK_TAGS, EBOOK_COPY, EbookLibrary, toEbookCards } from '@/components/ebooks/EbookLibrary'
 import { ReaderDevice } from '@/components/ebooks/ReaderDevice'
 import { CURRENCY_ORDER } from '@/lib/currency'
 import { checkoutModeOf } from '@/lib/checkout-mode'
@@ -25,11 +25,11 @@ export default async function EbooksPage() {
   const [books, settings] = await Promise.all([getBooks(), getSettings()])
   const rates = ratesFrom(settings)
   const whatsapp = checkoutModeOf(settings) === 'whatsapp'
-  const tags = settings.ebookTags?.length ? settings.ebookTags.map((t) => t.text) : undefined
+  const tags = settings.ebookTags?.length ? settings.ebookTags.map((t) => t.text) : DEFAULT_EBOOK_TAGS
   const days = settings.ebookLinkDays ?? 7
 
   // Hero device: the first featured ebook that has an excerpt.
-  const cards = toEbookCards(books, { rates, tags })
+  const cards = toEbookCards(books, { rates })
   const showcase = cards.find((c) => c.excerpt)
   const anyEpub = cards.some((c) => c.formatTag.includes('EPUB'))
 
@@ -101,9 +101,12 @@ export default async function EbooksPage() {
               <p className="eyebrow mb-2">The library</p>
               <h2 className="text-3xl sm:text-4xl">Choose your e-book</h2>
             </div>
-            <p className="max-w-sm text-sm text-muted">Every title has a free excerpt. Read it first, then download the full book.</p>
+            <div className="max-w-sm text-sm text-muted">
+              <p>Every title has a free excerpt. Read it first, then download the full book.</p>
+              <p className="mt-1 font-medium text-ink">{tags.join(' · ')}</p>
+            </div>
           </div>
-          <EbookLibrary books={books} rates={rates} tags={tags} tabs />
+          <EbookLibrary books={books} rates={rates} tabs />
         </div>
       </section>
 

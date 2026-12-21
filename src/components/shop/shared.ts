@@ -16,13 +16,9 @@ export type ShopBook = {
   id: number
   slug: string
   title: string
-  summary: string
   category: string | null
   categoryLabel: string | null
-  badge: string | null
   exams: string[]
-  pages: number | null
-  edition: string | null
   prices: Partial<Record<CurrencyCode, number>>
   preset: number
   cover: CoverBook
@@ -36,13 +32,9 @@ export function toShopBooks(books: Book[], rates?: ExchangeRates | null): ShopBo
       id: b.id,
       slug: b.slug ?? '',
       title: b.title,
-      summary: b.summary,
       category: b.category ?? null,
       categoryLabel: bookCategoryLabel(b.category),
-      badge: b.badge ?? null,
       exams: b.exams ?? [],
-      pages: b.pages ?? null,
-      edition: b.edition ?? null,
       prices: pricesFor(b, 'print', rates),
       preset: b.bulkPreset && b.bulkPreset > 0 ? b.bulkPreset : DEFAULT_BULK_PRESET,
       cover: { title: b.title, subtitle: b.subtitle, cover: b.cover, coverColor: b.coverColor, exams: b.exams },

@@ -224,10 +224,10 @@ export const SiteSettings: GlobalConfig = {
             {
               name: 'ebookTags',
               type: 'array',
-              label: 'Ebook card tags',
+              label: 'Included with every ebook',
               admin: {
                 description:
-                  'Shown on every ebook card after the format tag ("Instant PDF" / "Instant PDF + EPUB"). Only list what every ebook really includes.',
+                  'Shown once above the library on the E-Books page. Only list what every ebook really includes.',
               },
               fields: [{ name: 'text', type: 'text', required: true }],
             },
